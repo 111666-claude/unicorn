@@ -1168,6 +1168,7 @@ endif()
 
 set(UNICORN_SRCS
     uc.c
+    snapshot.c
 
     qemu/softmmu/vl.c
 
@@ -1270,6 +1271,7 @@ if(UNICORN_HAS_X86)
     set(UNICORN_SAMPLE_FILE ${UNICORN_SAMPLE_FILE} sample_x86 sample_x86_32_gdt_and_seg_regs sample_batch_reg mem_apis shellcode sample_mmu)
     target_link_libraries(x86_64-softmmu PRIVATE unicorn-common)
     set(UNICORN_TEST_FILE ${UNICORN_TEST_FILE} test_x86)
+    set(UNICORN_TEST_FILE ${UNICORN_TEST_FILE} test_snapshot)
 endif()
 if(UNICORN_HAS_ARM)
     set(UNICORN_COMPILE_OPTIONS ${UNICORN_COMPILE_OPTIONS} -DUNICORN_HAS_ARM)

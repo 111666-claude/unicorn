@@ -193,6 +193,8 @@ typedef enum uc_err {
     UC_ERR_RESOURCE,        // Insufficient resource: uc_emu_start()
     UC_ERR_EXCEPTION,       // Unhandled CPU exception
     UC_ERR_OVERFLOW,        // Provided buffer is not large enough: uc_reg_*2()
+    UC_ERR_SNAPSHOT,        // Snapshot data is corrupt/truncated or the
+                            // snapshot I/O callback failed or cancelled
 } uc_err;
 
 /*
@@ -1448,6 +1450,89 @@ size_t uc_context_size(uc_engine *uc);
 */
 UNICORN_EXPORT
 uc_err uc_context_free(uc_context *context);
+
+/*
+  I/O callbacks for portable snapshot serialization (uc_snapshot_save) and
+  deserialization (uc_snapshot_load).
+
+  Both callbacks transfer @size bytes at the absolute snapshot offset
+  @offset and must return the number of bytes actually transferred.
+  Returning less than @size aborts the operation with UC_ERR_SNAPSHOT;
+  this is also the way to cancel a save/load in progress.
+
+  @opaque: user pointer passed to uc_snapshot_save()/uc_snapshot_load().
+  @offset: absolute byte offset within the snapshot stream.
+  @buf: data to write (save) or destination buffer (load).
+  @size: number of bytes to transfer.
+
+  @return the number of bytes transferred (must equal @size on success).
+*/
+typedef size_t (*uc_snapshot_write_t)(void *opaque, uint64_t offset,
+                                      const void *buf, size_t size);
+typedef size_t (*uc_snapshot_read_t)(void *opaque, uint64_t offset, void *buf,
+                                     size_t size);
+
+/*
+  Save a complete, portable snapshot of the engine state: CPU context
+  (registers), the list of mapped memory regions with their permissions and
+  the full contents of the mapped memory.
+
+  Unlike uc_context_save() with UC_CTL_CONTEXT_MEMORY, the produced byte
+  stream contains no host pointers or other process-local state, so it can
+  be stored to disk and later loaded into a different uc_engine instance
+  (created with the same uc_arch/uc_mode and the same Unicorn version).
+  Pages that are mapped but contain only zeroes are not written to the
+  stream.
+
+  The stream is produced sequentially through @write_cb; peak extra memory
+  usage is bounded by a small constant buffer regardless of the size of the
+  guest address space.
+
+  @uc: handle returned by uc_open()
+  @write_cb: callback receiving the snapshot bytes (see above).
+  @opaque: user pointer forwarded to @write_cb.
+
+  @return UC_ERR_OK on success, UC_ERR_SNAPSHOT if @write_cb failed or
+   cancelled the operation, or other value on failure (refer to uc_err enum
+   for detailed error).
+*/
+UNICORN_EXPORT
+uc_err uc_snapshot_save(uc_engine *uc, uc_snapshot_write_t write_cb,
+                        void *opaque);
+
+/*
+  Restore a snapshot produced by uc_snapshot_save() into this engine,
+  replacing its full state: all current memory mappings are removed, the
+  snapshotted regions are mapped with their saved permissions and contents,
+  and the CPU context (registers) is restored. Afterwards emulation can be
+  resumed with uc_emu_start() and behaves exactly as the saved engine would
+  have. The same snapshot may be loaded any number of times.
+
+  The snapshot is fully validated (structure, bounds and per-record CRC32C
+  checksums) BEFORE the engine is modified: if the stream is corrupt,
+  truncated or cancelled, UC_ERR_SNAPSHOT is returned, @error_offset (when
+  not NULL) receives the offset of the first invalid/missing byte in the
+  stream, and the engine is left completely unchanged. A failure can only
+  leave the engine partially restored if the underlying source changes
+  between the validation and the apply pass, or on out-of-memory.
+
+  The engine must have been created with the same uc_arch/uc_mode as the
+  one that saved the snapshot (UC_ERR_ARCH/UC_ERR_MODE otherwise).
+
+  @uc: handle returned by uc_open()
+  @read_cb: callback supplying the snapshot bytes (see above).
+  @opaque: user pointer forwarded to @read_cb.
+  @error_offset: (optional) receives the snapshot offset of the first
+   corrupt or missing byte when UC_ERR_SNAPSHOT is returned.
+
+  @return UC_ERR_OK on success, UC_ERR_SNAPSHOT on corrupt/truncated data
+   or if @read_cb failed or cancelled, UC_ERR_ARCH/UC_ERR_MODE on engine
+   mismatch, or other value on failure (refer to uc_err enum for detailed
+   error).
+*/
+UNICORN_EXPORT
+uc_err uc_snapshot_load(uc_engine *uc, uc_snapshot_read_t read_cb,
+                        void *opaque, uint64_t *error_offset);
 
 #ifdef __cplusplus
 }

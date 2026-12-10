@@ -191,6 +191,9 @@ const char *uc_strerror(uc_err code)
         return "Unhandled CPU exception (UC_ERR_EXCEPTION)";
     case UC_ERR_OVERFLOW:
         return "Provided buffer is too small (UC_ERR_OVERFLOW)";
+    case UC_ERR_SNAPSHOT:
+        return "Snapshot data corrupt/truncated or snapshot I/O failed "
+               "(UC_ERR_SNAPSHOT)";
     }
 }
 
