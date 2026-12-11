@@ -193,6 +193,8 @@ typedef enum uc_err {
     UC_ERR_RESOURCE,        // Insufficient resource: uc_emu_start()
     UC_ERR_EXCEPTION,       // Unhandled CPU exception
     UC_ERR_OVERFLOW,        // Provided buffer is not large enough: uc_reg_*2()
+    UC_ERR_AUDIT,           // Recoverable audit failure: sink callback error,
+                            // invalid audit state or checkpoint operation
 } uc_err;
 
 /*

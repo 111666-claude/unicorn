@@ -1168,6 +1168,7 @@ endif()
 
 set(UNICORN_SRCS
     uc.c
+    audit.c
 
     qemu/softmmu/vl.c
 
@@ -1270,6 +1271,8 @@ if(UNICORN_HAS_X86)
     set(UNICORN_SAMPLE_FILE ${UNICORN_SAMPLE_FILE} sample_x86 sample_x86_32_gdt_and_seg_regs sample_batch_reg mem_apis shellcode sample_mmu)
     target_link_libraries(x86_64-softmmu PRIVATE unicorn-common)
     set(UNICORN_TEST_FILE ${UNICORN_TEST_FILE} test_x86)
+    # Recoverable execution audit unit suite (x86-64 differential/lifecycle).
+    set(UNICORN_TEST_FILE ${UNICORN_TEST_FILE} test_audit)
 endif()
 if(UNICORN_HAS_ARM)
     set(UNICORN_COMPILE_OPTIONS ${UNICORN_COMPILE_OPTIONS} -DUNICORN_HAS_ARM)
@@ -1516,6 +1519,32 @@ if(UNICORN_BUILD_TESTS)
             target_compile_definitions(${TEST_FILE} PRIVATE TARGET_READ_INLINED)
         endif()
     endforeach()
+
+    # Recoverable execution audit: the acutest suite includes the shared
+    # independent-interpreter header from tests/audit.
+    if(UNICORN_HAS_X86 AND TARGET test_audit)
+        target_include_directories(test_audit PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/audit)
+    endif()
+
+    # Standalone acceptance gate: 20M-instruction differential, 3-run
+    # median timing (<= 3s) and extra peak RSS (<= 128 MiB), plus lifecycle
+    # and compatibility checks.  See tests/audit/run_acceptance.sh.
+    if(UNICORN_HAS_X86)
+        add_executable(audit_gate
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/audit/audit_gate.c
+        )
+        target_include_directories(audit_gate PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/audit
+        )
+        target_compile_options(audit_gate PRIVATE
+            ${UNICORN_COMPILE_OPTIONS}
+        )
+        target_link_libraries(audit_gate PRIVATE
+            ${SAMPLES_LIB}
+        )
+        add_test(NAME audit_gate COMMAND audit_gate all)
+    endif()
 endif()
 
 

@@ -191,7 +191,10 @@ const char *uc_strerror(uc_err code)
         return "Unhandled CPU exception (UC_ERR_EXCEPTION)";
     case UC_ERR_OVERFLOW:
         return "Provided buffer is too small (UC_ERR_OVERFLOW)";
+    case UC_ERR_AUDIT:
+        return "Recoverable execution audit failure (UC_ERR_AUDIT)";
     }
+    return "Unknown error";
 }
 
 UNICORN_EXPORT
@@ -1244,6 +1247,13 @@ uc_err uc_emu_start(uc_engine *uc, uint64_t begin, uint64_t until,
     if (timeout) {
         // wait for the timer to finish
         qemu_thread_join(&uc->timer);
+    }
+
+    // Recoverable audit commit boundary: finalize/roll back the staged
+    // instruction and resolve the audit status before the error is read.
+    // Only the outermost uc_emu_start owns the audit pipeline.
+    if (uc->nested_level == 0) {
+        uc_audit_emu_end(uc);
     }
 
     // We may be in a nested uc_emu_start and thus clear invalid_error

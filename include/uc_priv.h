@@ -366,6 +366,10 @@ struct uc_struct {
     // hook to count number of instructions for uc_emu_start()
     uc_hook count_hook;
 
+    // Optional recoverable execution audit attached via uc_audit_open().
+    // Owned by audit.c; NULL when no audit is active.
+    struct uc_audit *audit;
+
     size_t emu_counter; // current counter of uc_emu_start()
     size_t emu_count;   // save counter of uc_emu_start()
 
@@ -520,6 +524,15 @@ static inline void hooked_regions_check(uc_engine *uc, uint64_t start,
     hooked_regions_check_single(uc->hook[UC_HOOK_BLOCK_IDX].head, start,
                                 length);
 }
+
+/*
+ * Called by uc_emu_start() at the outer-exit boundary (audit.c).  Reconciles
+ * the audit's one-instruction staging pipeline: commits the final staged
+ * instruction when it completed, discards it when the stop happened at its
+ * own entry, or publishes a terminal fault record on uc->invalid_error.
+ * No-op when no audit is attached.
+ */
+void uc_audit_emu_end(struct uc_struct *uc);
 
 /*
  break translation loop:
